@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gummiente – Die Suche nach den Küken</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a1622; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #game { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* HUD */
+  #hud { position: fixed; top: 0; left: 0; right: 0; padding: 16px 22px; display: flex; justify-content: space-between;
+         align-items: flex-start; pointer-events: none; z-index: 10; }
+  .panel { background: rgba(15,32,48,0.55); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.18);
+           border-radius: 16px; padding: 10px 18px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+  #score { font-size: 30px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  #score .lbl { font-size: 13px; font-weight: 600; opacity: 0.85; letter-spacing: 0.5px; }
+  #playerTag { font-size: 13px; font-weight: 700; color: #ffd84d; }
+  #timer { font-size: 30px; font-weight: 800; text-align: right; }
+  #timer .lbl { font-size: 13px; font-weight: 600; opacity: 0.85; letter-spacing: 0.5px; }
+  #timer.low { color: #ffb4b4; }
+  #hint { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
+          color: #fff; font-size: 14px; opacity: 0.8; text-shadow: 0 1px 3px rgba(0,0,0,0.7); text-align: center; pointer-events: none; }
+
+  #toast { position: fixed; top: 22%; left: 50%; transform: translateX(-50%) scale(0.8); z-index: 12;
+           color: #fff; font-size: 34px; font-weight: 800; text-shadow: 0 2px 12px rgba(0,0,0,0.8);
+           opacity: 0; transition: opacity .4s, transform .4s; pointer-events: none; text-align: center; }
+  #toast.show { opacity: 1; transform: translateX(-50%) scale(1); }
+
+  /* Overlays */
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; text-align: center; color: #fff; padding: 20px; overflow-y: auto;
+             background: radial-gradient(ellipse at center, rgba(28,58,82,0.85), rgba(8,18,28,0.96)); }
+  .overlay.hidden { display: none; }
+  .card { background: rgba(20,40,58,0.74); border: 1px solid rgba(255,255,255,0.2); border-radius: 26px;
+          padding: 32px 40px; max-width: 640px; width: 100%; box-shadow: 0 24px 60px rgba(0,0,0,0.5); margin: auto; }
+  .card h1 { font-size: 42px; margin-bottom: 4px; letter-spacing: 0.5px;
+             background: linear-gradient(90deg,#ffd84d,#ffb347); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .card .sub { font-size: 16px; opacity: 0.9; margin-bottom: 18px; }
+  .card p { font-size: 15px; line-height: 1.6; opacity: 0.92; margin-bottom: 8px; }
+  .duckicon { font-size: 54px; margin-bottom: 2px; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.4)); }
+
+  button.btn { margin-top: 22px; cursor: pointer; border: none; border-radius: 999px; padding: 14px 42px;
+          font-size: 19px; font-weight: 800; color: #3a2600; background: linear-gradient(180deg,#ffe57a,#ffb43f);
+          box-shadow: 0 10px 26px rgba(255,170,40,0.45); transition: transform .12s, box-shadow .12s; }
+  button.btn:hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 14px 32px rgba(255,170,40,0.6); }
+  button.btn:active { transform: translateY(0) scale(0.99); }
+  button.btn.secondary { background: rgba(255,255,255,0.14); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,0.25);
+          font-size: 16px; padding: 11px 28px; }
+
+  /* Setup sections */
+  .section { text-align: left; margin: 16px 0; }
+  .section > .h { font-size: 13px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;
+                  opacity: 0.7; margin-bottom: 8px; }
+  .playerRow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .playerRow .num { width: 26px; height: 26px; border-radius: 50%; background: rgba(255,216,77,0.25);
+                    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex: 0 0 auto; }
+  .playerRow input { flex: 1; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.22);
+                     border-radius: 10px; padding: 9px 12px; color: #fff; font-size: 15px; }
+  .playerRow input:focus { outline: none; border-color: #ffd84d; }
+  .playerRow .rm { cursor: pointer; background: rgba(255,90,90,0.2); border: 1px solid rgba(255,120,120,0.4);
+                   color: #ffb4b4; border-radius: 8px; width: 32px; height: 34px; font-size: 16px; flex: 0 0 auto; }
+  .playerRow .rm:hover { background: rgba(255,90,90,0.4); }
+  #addPlayer { cursor: pointer; background: rgba(120,200,255,0.16); border: 1px dashed rgba(140,200,255,0.5);
+               color: #cfeaff; border-radius: 10px; padding: 9px 14px; font-size: 14px; font-weight: 700; width: 100%; margin-top: 2px; }
+  #addPlayer:hover { background: rgba(120,200,255,0.28); }
+
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg .opt { cursor: pointer; flex: 1; min-width: 70px; text-align: center; background: rgba(255,255,255,0.08);
+              border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 9px 6px; font-size: 13.5px;
+              font-weight: 700; transition: background .12s, border-color .12s; }
+  .seg .opt small { display: block; font-weight: 500; opacity: 0.65; font-size: 11px; margin-top: 2px; }
+  .seg .opt:hover { background: rgba(255,255,255,0.16); }
+  .seg .opt.sel { background: linear-gradient(180deg,#ffe57a,#ffb43f); color: #3a2600; border-color: #ffd84d; }
+  .seg .opt.sel small { opacity: 0.75; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 560px){ .grid2 { grid-template-columns: 1fr; } }
+
+  /* Leaderboard */
+  .lbList { text-align: left; margin: 8px 0 4px; }
+  .lbRow { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-radius: 14px;
+           margin-bottom: 8px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
+  .lbRow .pos { font-size: 22px; width: 34px; text-align: center; }
+  .lbRow .nm { flex: 1; font-size: 17px; font-weight: 700; }
+  .lbRow .sc { font-size: 19px; font-weight: 800; color: #ffd84d; }
+  .lbRow.win { background: linear-gradient(90deg, rgba(255,216,77,0.28), rgba(255,180,71,0.15));
+               border-color: rgba(255,216,77,0.55); box-shadow: 0 0 24px rgba(255,200,80,0.25); }
+  #finalScore { font-size: 58px; font-weight: 900; margin: 4px 0;
+                background: linear-gradient(90deg,#ffd84d,#ffb347); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #rank { font-size: 20px; margin-bottom: 4px; font-weight: 700; }
+  .loader { margin-top: 16px; font-size: 14px; opacity: 0.7; }
+  .btnrow { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .summary { font-size: 13px; opacity: 0.75; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <div class="panel" id="score"><span>🐤</span><span><span class="lbl">KÜKEN</span> <span id="playerTag"></span><br><span id="scoreNum">0</span></span></div>
+  <div class="panel" id="timer"><span class="lbl">ZEIT</span><br><span id="timeNum">2:00</span></div>
+</div>
+<div id="hint">WASD / Pfeiltasten zum Schwimmen · Sammle alle Küken ein · M = Ton an/aus</div>
+<div id="toast"></div>
+
+<!-- SETUP screen -->
+<div class="overlay" id="setupScreen">
+  <div class="card">
+    <svg class="duckicon" viewBox="0 0 130 110" width="104" height="88" xmlns="http://www.w3.org/2000/svg" aria-label="Gummiente">
+      <ellipse cx="60" cy="76" rx="47" ry="28" fill="#ffd400"/>
+      <ellipse cx="60" cy="74" rx="30" ry="15" fill="#ffe24d" opacity="0.7"/>
+      <path d="M20 70 Q4 60 11 49 Q20 61 31 63 Z" fill="#ffc400"/>
+      <circle cx="90" cy="40" r="27" fill="#ffd400"/>
+      <path d="M106 37 q23 -5 24 8 q-3 11 -25 7 z" fill="#ff9c12"/>
+      <path d="M106 45 q12 2 22 1 q-9 5 -22 3 z" fill="#e8870c"/>
+      <circle cx="93" cy="33" r="6" fill="#1a1a1a"/>
+      <circle cx="91" cy="31" r="2" fill="#fff"/>
+    </svg>
+    <h1>Gummiente</h1>
+    <div class="sub">Die Suche nach den Küken · Mehrspieler am selben PC</div>
+
+    <div class="section">
+      <div class="h">Spieler</div>
+      <div id="playerList"></div>
+      <button id="addPlayer">+ Spieler hinzufügen</button>
+    </div>
+
+    <div class="grid2">
+      <div class="section">
+        <div class="h">🐤 Küken-Tempo</div>
+        <div class="seg" id="segSpeed">
+          <div class="opt" data-v="0.55">Gemütlich</div>
+          <div class="opt sel" data-v="1.0">Normal</div>
+          <div class="opt" data-v="1.7">Flink</div>
+          <div class="opt" data-v="2.4">Wild</div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="h">⏱ Spieldauer</div>
+        <div class="seg" id="segTime">
+          <div class="opt" data-v="60">1 Min</div>
+          <div class="opt sel" data-v="120">2 Min</div>
+          <div class="opt" data-v="180">3 Min</div>
+          <div class="opt" data-v="300">5 Min</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="section">
+        <div class="h">🥢 Gefahr durch Jäger</div>
+        <div class="seg" id="segHunter">
+          <div class="opt sel" data-v="off">Aus<small>nur Slapstick</small></div>
+          <div class="opt" data-v="scare">Erschrecken<small>Küken fliehen</small></div>
+          <div class="opt" data-v="steal">Klauen<small>Küken aus der Reihe!</small></div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="h">🍞 Fütterer-Lockung</div>
+        <div class="seg" id="segLure">
+          <div class="opt sel" data-v="off">Aus</div>
+          <div class="opt" data-v="on">An<small>Küken naschen Brot</small></div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn" id="startBtn">▶ Spiel starten</button>
+    <div class="loader" id="loadMsg">Lade Spielwelt…</div>
+  </div>
+</div>
+
+<!-- READY (hotseat handoff) -->
+<div class="overlay hidden" id="readyScreen">
+  <div class="card">
+    <svg class="duckicon" viewBox="0 0 130 110" width="92" height="78" xmlns="http://www.w3.org/2000/svg" aria-label="Gummiente">
+      <ellipse cx="60" cy="76" rx="47" ry="28" fill="#ffd400"/>
+      <ellipse cx="60" cy="74" rx="30" ry="15" fill="#ffe24d" opacity="0.7"/>
+      <path d="M20 70 Q4 60 11 49 Q20 61 31 63 Z" fill="#ffc400"/>
+      <circle cx="90" cy="40" r="27" fill="#ffd400"/>
+      <path d="M106 37 q23 -5 24 8 q-3 11 -25 7 z" fill="#ff9c12"/>
+      <path d="M106 45 q12 2 22 1 q-9 5 -22 3 z" fill="#e8870c"/>
+      <circle cx="93" cy="33" r="6" fill="#1a1a1a"/>
+      <circle cx="91" cy="31" r="2" fill="#fff"/>
+    </svg>
+    <h1 id="readyName">Spieler 1</h1>
+    <div class="sub" id="readyProgress">ist an der Reihe</div>
+    <p>Bereit? Schwimm los und sammle so viele Küken wie möglich ein!</p>
+    <div class="summary" id="readySummary"></div>
+    <button class="btn" id="readyBtn">▶ Start</button>
+  </div>
+</div>
+
+<!-- ROUND RESULT -->
+<div class="overlay hidden" id="roundScreen">
+  <div class="card">
+    <div class="duckicon">🐤</div>
+    <h1 id="roundName">Spieler 1</h1>
+    <div class="sub">Runde beendet</div>
+    <div id="finalScore">0</div>
+    <div id="rank"></div>
+    <p id="rankText"></p>
+    <button class="btn" id="roundNextBtn">Weiter ▶</button>
+  </div>
+</div>
+
+<!-- LEADERBOARD -->
+<div class="overlay hidden" id="endScreen">
+  <div class="card">
+    <div class="duckicon">🏆</div>
+    <h1 id="lbTitle">Bestenliste</h1>
+    <div class="sub" id="lbSub"></div>
+    <div class="lbList" id="lbList"></div>
+    <div class="btnrow">
+      <button class="btn" id="replayBtn">↺ Nochmal (gleiche Einstellungen)</button>
+      <button class="btn secondary" id="newGameBtn">⚙ Neues Spiel</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   GUMMIENTE – Die Suche nach den Küken
+   Three.js · Hotseat-Mehrspieler · einstellbar
+   ============================================================ */
+(function () {
+  'use strict';
+
+  // ---------- Globals ----------
+  let scene, camera, renderer, clock;
+  let water, waterGeo, waterBase, sparkles;
+  let mother, ducklings = [], collectedOrder = [];
+  let humans = [], hunters = [], critters = [];
+  let fountain, fountainData = [], fountainCenter, rainbow, donald, stump, restaurant, bathtub, bathDuck;
+  let trail = [];
+  let skyMat, clouds = [], reeds, lilies = [];
+  let bread, breadPos, breadData;
+  let sun, hemi, ambient;
+
+  const LAKE_R = 62, WORLD_R = 120;
+  const MAX_DUCKLINGS = 56;   // pre-built pool
+
+  // game state
+  let state = 'setup';        // setup | ready | playing | round | end
+  let timeLeft = 120, score = 0, dayTime = 0, donaldShown = false;
+  const keys = {};
+  let yaw = 0, mouseYaw = 0;
+
+  // match / players
+  let players = [];           // [{name, score}]
+  let currentPlayer = 0;
+  let activeDucklings = 18;
+  const settings = { duckSpeed: 1.0, duration: 120, hunter: 'off', lure: 'off' };
+  let stealCooldown = 0;
+
+  // ---------- Audio ----------
+  const Audio = (function () {
+    let ctx = null, master = null, muted = false, musicTimer = null;
+    function init() {
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+      startAmbient();
+    }
+    function tone(freq, dur, type, vol, when) {
+      if (!ctx || muted) return;
+      const t = when || ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || 0.2, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+    }
+    function quack() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(420, t);
+      o.frequency.exponentialRampToValueAtTime(180, t + 0.18);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.25, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 4;
+      o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + 0.25);
+    }
+    function chime() { if (!muted) [659, 880, 1175].forEach((f, i) => tone(f, 0.4, 'triangle', 0.18, ctx ? ctx.currentTime + i * 0.07 : 0)); }
+    function sad() { if (!muted) [400, 300, 220].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.14, ctx ? ctx.currentTime + i * 0.1 : 0)); }
+    function splash() {
+      if (!ctx || muted) return;
+      const t = ctx.currentTime;
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1200;
+      const g = ctx.createGain(); g.gain.value = 0.4;
+      src.connect(f); f.connect(g); g.connect(master); src.start(t);
+    }
+    function fanfare() { if (!muted) [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'triangle', 0.2, ctx ? ctx.currentTime + i * 0.13 : 0)); }
+    function startAmbient() {
+      if (musicTimer) clearTimeout(musicTimer);
+      // cheerful, bouncy children's tune (C-major)
+      const N = { G: 392.0, A: 440.0, B: 493.88, C2: 523.25, D2: 587.33, E2: 659.25, F2: 698.46, G2: 783.99, R: 0 };
+      const melody = [
+        ['C2',1],['E2',1],['G2',2],['E2',1],['C2',1],['G',2],
+        ['F2',1],['E2',1],['D2',2],['E2',1],['F2',1],['G2',2],
+        ['E2',1],['D2',1],['C2',1],['D2',1],['E2',1],['E2',1],['E2',2],
+        ['D2',1],['D2',1],['E2',1],['D2',1],['C2',3],['R',1]
+      ];
+      const bass = ['C2','G','F2','G','C2','C2','F2','G'];
+      const step = 0.30; let mi = 0, bi = 0, beat = 0;
+      const tick = () => {
+        if (!ctx) return;
+        const m = melody[mi % melody.length];
+        if (!muted) {
+          const t = ctx.currentTime + 0.04;
+          if (N[m[0]] > 0) { tone(N[m[0]], step * m[1] * 0.9, 'triangle', 0.12, t); tone(N[m[0]] * 2, step * m[1] * 0.5, 'sine', 0.03, t); }
+          if (beat % 2 === 0) { const bf = (N[bass[bi % bass.length]] || 392) / 2; tone(bf, step * 1.25, 'sine', 0.07, t); bi++; }
+          beat++;
+        }
+        mi++;
+        musicTimer = setTimeout(tick, step * 1000 * m[1]);
+      };
+      tick();
+    }
+    return { init, quack, chime, sad, splash, fanfare,
+      toggle() { muted = !muted; return muted; }, isMuted() { return muted; } };
+  })();
+
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  // ============================================================
+  //  WORLD
+  // ============================================================
+  function buildWorld() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x37b2f7);
+    scene.fog = new THREE.FogExp2(0xbfeaff, 0.0015);
+
+    camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 600);
+    camera.position.set(0, 70, 55); camera.lookAt(0, 0, 0);
+
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.NoToneMapping; // punchier, more saturated colours
+    document.getElementById('game').appendChild(renderer.domElement);
+
+    clock = new THREE.Clock();
+
+    addLights(); addSky(); addGround(); addWater(); addReeds(); addLilies();
+    addTrees(); addStumpAndDonald(); addFountain(); addHumans(); addHunters(); addRestaurant(); addBathtub(); addCritters();
+    buildDucks();
+
+    window.addEventListener('resize', onResize);
+  }
+
+  function addLights() {
+    hemi = new THREE.HemisphereLight(0xdff4ff, 0x5fb838, 0.62); scene.add(hemi);
+    ambient = new THREE.AmbientLight(0xffffff, 0.34); scene.add(ambient);
+    sun = new THREE.DirectionalLight(0xfff3d0, 1.08);
+    sun.position.set(60, 90, 40); sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const d = 130;
+    sun.shadow.camera.left = -d; sun.shadow.camera.right = d; sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 300; sun.shadow.bias = -0.0004;
+    scene.add(sun); scene.add(sun.target);
+  }
+
+  function addSky() {
+    const geo = new THREE.SphereGeometry(400, 32, 16);
+    skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: { top: { value: new THREE.Color(0x0a86ff) }, bottom: { value: new THREE.Color(0xcdefff) } },
+      vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);}`,
+      fragmentShader: `varying vec3 vP; uniform vec3 top; uniform vec3 bottom;
+        void main(){ float h = normalize(vP).y*0.5+0.5; gl_FragColor = vec4(mix(bottom, top, pow(h,0.8)),1.0);}`
+    });
+    scene.add(new THREE.Mesh(geo, skyMat));
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 14; i++) {
+      const g = new THREE.Group();
+      const n = 3 + Math.floor(Math.random() * 4);
+      for (let j = 0; j < n; j++) {
+        const s = rand(7, 16);
+        const m = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), cloudMat);
+        m.position.set(rand(-14, 14), rand(-3, 3), rand(-8, 8)); m.scale.y = 0.6; g.add(m);
+      }
+      const a = Math.random() * Math.PI * 2, r = rand(80, 180);
+      g.position.set(Math.cos(a) * r, rand(55, 90), Math.sin(a) * r);
+      g.userData.drift = rand(0.4, 1.1); clouds.push(g); scene.add(g);
+    }
+  }
+
+  function addGround() {
+    const segs = 120;
+    const geo = new THREE.PlaneGeometry(WORLD_R * 2.4, WORLD_R * 2.4, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position; const colors = [];
+    const cGrass = new THREE.Color(0x3fd40a), cGrass2 = new THREE.Color(0x29b800), cSand = new THREE.Color(0xf7d650);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i); const d = Math.sqrt(x * x + z * z);
+      let y;
+      if (d < LAKE_R) y = -7 * (1 - d / LAKE_R) - 1;
+      else { const t = (d - LAKE_R) / (WORLD_R - LAKE_R); y = Math.sin(x * 0.05) * 1.2 + Math.cos(z * 0.05) * 1.2 + t * 6; }
+      pos.setY(i, y);
+      let c;
+      if (d < LAKE_R - 1) c = cSand;
+      else if (d < LAKE_R + 4) c = cSand.clone().lerp(cGrass, (d - (LAKE_R - 1)) / 5);
+      else c = (Math.random() > 0.5 ? cGrass : cGrass2).clone();
+      c.offsetHSL(0, 0.08, rand(-0.02, 0.02)); colors.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    ground.receiveShadow = true; scene.add(ground);
+
+    const tuftMat = new THREE.MeshStandardMaterial({ color: 0x42cc12, roughness: 1 });
+    for (let i = 0; i < 220; i++) {
+      const a = Math.random() * Math.PI * 2, r = rand(LAKE_R + 5, WORLD_R - 8);
+      const g = new THREE.Mesh(new THREE.ConeGeometry(rand(0.6, 1.4), rand(1.5, 3.5), 5), tuftMat);
+      g.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); g.castShadow = true; scene.add(g);
+    }
+    const fColors = [0xff2e63, 0xffe11f, 0xffffff, 0xc23bff, 0xff8a1f, 0x1fd6ff];
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2, r = rand(LAKE_R + 6, WORLD_R - 10);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(rand(0.3, 0.6), 6, 6),
+        new THREE.MeshStandardMaterial({ color: fColors[i % fColors.length], roughness: 0.8 }));
+      m.position.set(Math.cos(a) * r, 2.2, Math.sin(a) * r); scene.add(m);
+    }
+  }
+
+  function addWater() {
+    waterGeo = new THREE.PlaneGeometry(LAKE_R * 2.3, LAKE_R * 2.3, 80, 80);
+    waterGeo.rotateX(-Math.PI / 2);
+    waterBase = waterGeo.attributes.position.array.slice();
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: 0x00bdf2, roughness: 0.1, metalness: 0.0, transparent: true, opacity: 0.9,
+      transmission: 0.3, clearcoat: 1.0, clearcoatRoughness: 0.1, reflectivity: 0.6
+    });
+    water = new THREE.Mesh(waterGeo, mat); water.receiveShadow = true; scene.add(water);
+
+    const sg = new THREE.BufferGeometry(); const N = 400, arr = [];
+    for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * LAKE_R; arr.push(Math.cos(a) * r, 0.3, Math.sin(a) * r); }
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    sparkles = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.1, transparent: true, opacity: 0, depthWrite: false }));
+    scene.add(sparkles);
+  }
+
+  function addReeds() {
+    const reedMat = new THREE.MeshStandardMaterial({ color: 0x4e7d33, roughness: 1 });
+    const tipMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 1 });
+    reeds = new THREE.Group();
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2, r = rand(LAKE_R - 6, LAKE_R + 3);
+      const cluster = new THREE.Group(); const n = 3 + Math.floor(Math.random() * 4);
+      for (let j = 0; j < n; j++) {
+        const h = rand(4, 8);
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, h, 5), reedMat);
+        stalk.position.set(rand(-1, 1), h / 2, rand(-1, 1)); stalk.castShadow = true;
+        const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.1, 6), tipMat);
+        tip.position.y = h / 2 + 0.4; stalk.add(tip); cluster.add(stalk);
+      }
+      cluster.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+      cluster.userData.phase = Math.random() * Math.PI * 2; reeds.add(cluster);
+    }
+    scene.add(reeds);
+  }
+
+  function addLilies() {
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x3f8f4f, roughness: 0.8, side: THREE.DoubleSide });
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffc0d8, roughness: 0.7 });
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * (LAKE_R - 8);
+      const g = new THREE.Group();
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(rand(1.6, 2.8), 16), padMat);
+      pad.rotation.x = -Math.PI / 2; g.add(pad);
+      if (Math.random() > 0.4) { const fl = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.7, 6), flowerMat); fl.position.y = 0.3; g.add(fl); }
+      g.position.set(Math.cos(a) * r, 0.18, Math.sin(a) * r);
+      g.userData.phase = Math.random() * Math.PI * 2; lilies.push(g); scene.add(g);
+    }
+  }
+
+  function addTrees() {
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1 });
+    const leafMats = [0x2fb024, 0x46cc1e, 0x6ee23f].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 }));
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * Math.PI * 2, r = rand(LAKE_R + 14, WORLD_R - 12);
+      const g = new THREE.Group(); const th = rand(8, 14);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.4, th, 7), trunkMat);
+      trunk.position.y = th / 2; trunk.castShadow = true; g.add(trunk);
+      const lm = leafMats[i % leafMats.length];
+      for (let j = 0; j < 3; j++) {
+        const blob = new THREE.Mesh(new THREE.SphereGeometry(rand(4, 6), 8, 7), lm);
+        blob.position.set(rand(-2.5, 2.5), th + rand(-1, 4), rand(-2.5, 2.5)); blob.castShadow = true; g.add(blob);
+      }
+      g.position.set(Math.cos(a) * r, rand(1, 4), Math.sin(a) * r); scene.add(g);
+    }
+  }
+
+  function addStumpAndDonald() {
+    const g = new THREE.Group();
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5733, roughness: 1 });
+    const topMat = new THREE.MeshStandardMaterial({ color: 0xa9824f, roughness: 1 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.6, 6, 14), trunkMat);
+    body.position.y = 3; body.castShadow = true; body.receiveShadow = true; g.add(body);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 0.5, 14), topMat); top.position.y = 6.0; g.add(top);
+    for (let i = 1; i <= 3; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.6 * i, 0.06, 6, 20), new THREE.MeshStandardMaterial({ color: 0x8a6838 }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 6.27; g.add(ring);
+    }
+    const sa = -0.6, sr = LAKE_R + 9;
+    g.position.set(Math.cos(sa) * sr, 1.5, Math.sin(sa) * sr); stump = g; scene.add(g);
+    donald = buildDonald(); donald.position.set(0, -4.5, 0); g.add(donald); donald.userData.pop = 0;
+  }
+
+  function buildDonald() {
+    const g = new THREE.Group();
+    const blue = new THREE.MeshStandardMaterial({ color: 0x1f5fd0, roughness: 0.6 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xffc83d, roughness: 0.5 });
+    const black = new THREE.MeshStandardMaterial({ color: 0x111111 });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 2.6, 12), blue); body.position.y = 1.3; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1.5, 16, 14), white); head.position.y = 3.4; head.scale.set(1, 0.95, 1.1); g.add(head);
+    const bill = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 1.3, 10), yellow);
+    bill.rotation.z = Math.PI / 2; bill.scale.set(1, 1.6, 0.5); bill.position.set(0, 3.1, 1.2); g.add(bill);
+    [-0.5, 0.5].forEach(x => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 10), white); e.position.set(x, 3.8, 0.9); e.scale.set(0.8, 1.2, 0.5); g.add(e);
+      const p = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), black); p.position.set(x + 0.05, 3.75, 1.25); g.add(p);
+    });
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.1, 0.5, 12), white); hat.position.y = 4.6; g.add(hat);
+    const hatTop = new THREE.Mesh(new THREE.SphereGeometry(1.0, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), white); hatTop.position.y = 4.8; g.add(hatTop);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.12, 6, 16), blue); band.rotation.x = Math.PI / 2; band.position.y = 4.42; g.add(band);
+    const collar = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.8, 12), blue); collar.position.y = 2.5; g.add(collar);
+    g.scale.set(0.85, 0.85, 0.85); return g;
+  }
+
+  function addFountain() {
+    const N = 220; const geo = new THREE.BufferGeometry(); const pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) { resetFountainParticle(fountainData, i); pos[i*3]=0; pos[i*3+1]=0; pos[i*3+2]=0; }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    fountain = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xcfeeff, size: 0.9, transparent: true, opacity: 0.85, depthWrite: false }));
+    fountainCenter = new THREE.Vector3(Math.cos(2.2) * 30, 0, Math.sin(2.2) * 30);
+    fountain.position.copy(fountainCenter); scene.add(fountain);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3, 0.6, 8, 24), new THREE.MeshStandardMaterial({ color: 0x88a0aa, roughness: 0.7 }));
+    ring.rotation.x = Math.PI / 2; ring.position.copy(fountainCenter); ring.position.y = 0.3; scene.add(ring);
+  }
+  function resetFountainParticle(arr, i) {
+    arr[i] = { x: rand(-0.5, 0.5), z: rand(-0.5, 0.5), y: 0, vx: rand(-2.2, 2.2), vy: rand(7, 11), vz: rand(-2.2, 2.2), life: rand(0, 1.2) };
+  }
+
+  function buildPerson(skin, shirt, pants) {
+    const g = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.8 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.9 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: pants, roughness: 0.9 });
+    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.6, 2.4, 8), pantsMat); legs.position.y = 1.2; legs.castShadow = true; g.add(legs);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.8, 2.4, 8), shirtMat); torso.position.y = 3.2; torso.castShadow = true; g.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 10), skinMat); head.position.y = 4.9; head.castShadow = true; g.add(head);
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 2.0, 6), shirtMat); armL.position.set(-1.0, 3.4, 0); armL.rotation.z = 0.4; g.add(armL);
+    const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 2.0, 6), shirtMat); armR.position.set(1.0, 3.4, 0); armR.rotation.z = -0.4; g.add(armR);
+    g.userData.armR = armR; return g;
+  }
+
+  function addHumans() {
+    const skins = [0xf0c8a0, 0xd9a877, 0xc68642, 0xf5d0b0];
+    const shirts = [0xe05d5d, 0x4d8be0, 0x5dba6a, 0xe0a93b, 0x9b6dd1];
+    for (let i = 0; i < 6; i++) {
+      const a = rand(0, Math.PI * 2), r = LAKE_R + rand(7, 14);
+      const p = buildPerson(skins[i % skins.length], shirts[i % shirts.length], 0x3a3f55);
+      p.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); p.lookAt(0, 1.5, 0);
+      p.userData.phase = Math.random() * Math.PI * 2; p.userData.throwT = rand(0, 3); humans.push(p); scene.add(p);
+    }
+    const N = 120; const geo = new THREE.BufferGeometry(); breadPos = new Float32Array(N * 3); breadData = [];
+    for (let i = 0; i < N; i++) { breadData.push({ active: false }); breadPos[i*3+1] = -999; }
+    geo.setAttribute('position', new THREE.BufferAttribute(breadPos, 3));
+    bread = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xe8c98a, size: 0.7, transparent: true, depthWrite: false }));
+    scene.add(bread);
+  }
+  function spawnBread(origin) {
+    for (let i = 0; i < breadData.length; i++) {
+      if (!breadData[i].active) {
+        const dir = new THREE.Vector3(-origin.x, 0, -origin.z).normalize();
+        breadData[i] = { active: true, x: origin.x, y: origin.y + 3, z: origin.z,
+          vx: dir.x * rand(4, 7) + rand(-1, 1), vy: rand(2, 4), vz: dir.z * rand(4, 7) + rand(-1, 1), life: 2.6 };
+        return;
+      }
+    }
+  }
+  function activeBreadOnWater() {
+    const out = [];
+    for (let i = 0; i < breadData.length; i++) { const b = breadData[i]; if (b.active && b.y < 1.5) out.push(b); }
+    return out;
+  }
+
+  // floating canvas badge so the chefs are recognisable even from the top-down camera
+  function makeBadge(emojis, w, h) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 144;
+    const x = c.getContext('2d');
+    const rr = (xx, yy, ww, hh, r) => { x.beginPath();
+      if (x.roundRect) x.roundRect(xx, yy, ww, hh, r); else x.rect(xx, yy, ww, hh); };
+    x.fillStyle = '#d11f1f'; rr(8, 8, 240, 128, 30); x.fill();
+    x.lineWidth = 9; x.strokeStyle = '#ffd23a'; rr(8, 8, 240, 128, 30); x.stroke();
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '78px serif';
+    if (emojis.length === 2) { x.fillText(emojis[0], 78, 76); x.fillText(emojis[1], 180, 76); }
+    else x.fillText(emojis[0], 128, 76);
+    const tex = new THREE.CanvasTexture(c); tex.needsUpdate = true;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+    sp.scale.set(w || 6, h || 3.4, 1); return sp;
+  }
+
+  const RESTAURANT_ANGLE = 0.5;
+  function addHunters() {
+    const white = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+    const black = new THREE.MeshStandardMaterial({ color: 0x141414 });
+    for (let i = 0; i < 3; i++) {
+      const a = RESTAURANT_ANGLE + rand(-0.55, 0.55), r = LAKE_R + rand(4, 8);
+      const g = new THREE.Group();
+      // bright red chef jacket + white apron-trousers
+      const p = buildPerson(0xe9c39a, 0xe60f0f, 0xf7f7f7); g.add(p);
+      // white apron front with red trim
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.3, 0.32), white());
+      apron.position.set(0, 2.95, 0.82); p.add(apron);
+      // big conical straw hat with red top-knot
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(2.1, 1.5, 18), new THREE.MeshStandardMaterial({ color: 0xe3ba5a, roughness: 0.9 }));
+      hat.position.y = 5.5; p.add(hat);
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), new THREE.MeshStandardMaterial({ color: 0xe60f0f }));
+      knot.position.y = 6.25; p.add(knot);
+      // Fu-Manchu mustache: upper bar + two drooping strands
+      const mus = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.13, 0.2), black); mus.position.set(0, 4.55, 0.66); p.add(mus);
+      [-1, 1].forEach(s => { const md = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.75, 0.16), black); md.position.set(s * 0.32, 4.15, 0.66); md.rotation.z = s * 0.18; p.add(md); });
+      // net: pole + hoop
+      const net = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 7, 6), new THREE.MeshStandardMaterial({ color: 0xb08d57 }));
+      pole.rotation.z = -0.9; pole.position.set(1.8, 3.5, 1.5); net.add(pole);
+      const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.12, 6, 16), new THREE.MeshStandardMaterial({ color: 0x999999 }));
+      hoop.position.set(4.2, 5.7, 3.0); hoop.rotation.x = Math.PI / 3; net.add(hoop); g.add(net);
+      // floating "chef wants duck" sign, always faces the camera
+      const badge = makeBadge(['🥢', '🦆']); badge.position.set(0, 8.4, 0); g.add(badge);
+      g.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); g.lookAt(0, 1.5, 0);
+      g.scale.setScalar(1.18);
+      g.userData = { net, base: g.position.clone(), state: 'idle', t: rand(1, 4), phase: Math.random() * Math.PI * 2, person: p, failed: false };
+      hunters.push(g); scene.add(g);
+    }
+  }
+
+  // Restaurant stall on the shore — makes the chefs' goal obvious (roast "Pekingente")
+  function addRestaurant() {
+    const g = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a3b2a, roughness: 0.8 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xd11f1f, roughness: 0.6 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffce3a, roughness: 0.5, metalness: 0.3 });
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(11, 3, 3.2), wood); counter.position.y = 1.6; counter.castShadow = true; g.add(counter);
+    [-4.8, 4.8].forEach(x => { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 8, 8), wood); post.position.set(x, 4, -0.5); g.add(post); });
+    // pagoda-style red roof with two tiers
+    const roof1 = new THREE.Mesh(new THREE.ConeGeometry(9.5, 1.8, 4), red); roof1.rotation.y = Math.PI / 4; roof1.position.set(0, 7.4, -0.5); g.add(roof1);
+    const roof2 = new THREE.Mesh(new THREE.ConeGeometry(7, 2.6, 4), red); roof2.rotation.y = Math.PI / 4; roof2.position.set(0, 9.2, -0.5); g.add(roof2);
+    // golden banner board
+    const board = new THREE.Mesh(new THREE.BoxGeometry(8.5, 1.7, 0.25), gold); board.position.set(0, 5.6, 0.9); g.add(board);
+    // chinese-lantern-red dots on banner (decor)
+    for (let i = -3; i <= 3; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshStandardMaterial({ color: 0xb01010 })); d.position.set(i * 1.1, 5.6, 1.03); g.add(d); }
+    // hanging red lanterns
+    [-4, 4].forEach(x => {
+      const lan = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 12), red); lan.scale.y = 1.25; lan.position.set(x, 4.5, 1.7); g.add(lan);
+      const tas = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), gold); tas.position.set(x, 3.8, 1.7); g.add(tas);
+    });
+    // the goal made obvious: a roast duck on a white plate
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.25, 20), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }));
+    plate.position.set(0, 3.25, 1.9); g.add(plate);
+    const roast = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 12), new THREE.MeshStandardMaterial({ color: 0x9c5a22, roughness: 0.55 }));
+    roast.scale.set(1.25, 0.75, 1.55); roast.position.set(0, 3.75, 1.9); g.add(roast);
+    // steam wisps
+    const steamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 });
+    for (let i = 0; i < 4; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 8), steamMat); s.position.set(rand(-0.5, 0.5), 4.5 + i * 0.5, 1.9); g.add(s); }
+    const sign = makeBadge(['🦆', '🥢'], 13, 7); sign.position.set(0, 13.5, 0); g.add(sign);
+    const a = RESTAURANT_ANGLE, r = LAKE_R + 17;
+    g.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); g.lookAt(0, 4, 0);
+    restaurant = g; scene.add(g);
+  }
+
+  // Loriot easter egg: Dr. Klöbner & Herr Müller-Lüdenscheid in the bathtub with a rubber duck
+  function addBathtub() {
+    const g = new THREE.Group();
+    const porcelain = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.05 });
+    const waterMat = new THREE.MeshStandardMaterial({ color: 0x4fc8ec, roughness: 0.1, transparent: true, opacity: 0.92 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xcfd6db, roughness: 0.2, metalness: 0.85 });
+    const skin = new THREE.MeshStandardMaterial({ color: 0xf2c4a0, roughness: 0.7 });
+    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x141414 });
+
+    // oval porcelain tub (elongated along z)
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 3.9, 3.0, 32), porcelain);
+    shell.scale.set(1.0, 1.0, 1.75); shell.position.y = 1.6; shell.castShadow = true; g.add(shell);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.5, 12, 36), porcelain);
+    rim.rotation.x = Math.PI / 2; rim.scale.set(1.0, 1.75, 1.0); rim.position.y = 3.1; g.add(rim);
+    // claw feet
+    [[-3,-6.4],[3,-6.4],[-3,6.4],[3,6.4]].forEach(([x,z]) => { const f = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), porcelain); f.position.set(x, 0.5, z); g.add(f); });
+    // blue water surface inside
+    const water = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.9, 0.5, 32), waterMat);
+    water.scale.set(1.0, 1.0, 1.75); water.position.y = 2.75; g.add(water);
+    // foam blobs around the edge
+    for (let i = 0; i < 12; i++) { const ang = (i / 12) * Math.PI * 2; const f = new THREE.Mesh(new THREE.SphereGeometry(rand(0.4, 0.75), 8, 8), foamMat); f.position.set(Math.cos(ang) * 3.2, 2.95, Math.sin(ang) * 5.8); g.add(f); }
+    // faucet at one end (strong "bathtub" cue)
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 2.4, 10), chrome); pipe.position.set(0, 3.6, -6.8); g.add(pipe);
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.6, 10), chrome); spout.rotation.x = 1.2; spout.position.set(0, 4.5, -6.1); g.add(spout);
+    [-0.8, 0.8].forEach(x => { const k = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), chrome); k.position.set(x, 3.5, -6.9); g.add(k); });
+
+    // two bald gentlemen sitting at each end, facing each other
+    function gent(z, mustache) {
+      const m = new THREE.Group();
+      const faceDir = z > 0 ? -1 : 1;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.98, 18, 14), skin); head.position.y = 3.95; m.add(head);
+      const hair = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.22, 8, 22), new THREE.MeshStandardMaterial({ color: 0x7a5230 })); hair.rotation.x = Math.PI / 2; hair.position.y = 3.85; m.add(hair);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), skin); nose.position.set(0, 3.85, faceDir * 0.95); m.add(nose);
+      [-0.32, 0.32].forEach(ex => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), dark); e.position.set(ex, 4.05, faceDir * 0.82); m.add(e); });
+      if (mustache) { const mu = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.14, 0.18), new THREE.MeshStandardMaterial({ color: 0x3a2a1a })); mu.position.set(0, 3.66, faceDir * 0.9); m.add(mu); }
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 12), skin); sh.scale.set(1.5, 0.7, 0.95); sh.position.y = 3.05; m.add(sh);
+      m.position.set(0, 0, z); return m;
+    }
+    g.add(gent(3.5, false));   // Dr. Klöbner
+    g.add(gent(-3.5, true));   // Herr Müller-Lüdenscheid (Schnauzbart)
+    // the disputed rubber duck floating between them
+    bathDuck = buildDuckMesh(0.62, 0xffd400); bathDuck.position.set(1.5, 3.05, 0); g.add(bathDuck);
+    // floating, camera-facing sign so it reads from above
+    const sign = makeBadge(['🛁', '🦆'], 8, 4.5); sign.position.set(0, 9, 0); g.add(sign);
+
+    const a = 2.85, r = LAKE_R + 14;
+    g.position.set(Math.cos(a) * r, 1.5, Math.sin(a) * r); g.lookAt(0, 2, 0);
+    g.scale.setScalar(1.25);
+    bathtub = g; scene.add(g);
+  }
+
+  function addCritters() {
+    for (let i = 0; i < 16; i++) {
+      const isButterfly = i % 2 === 0; const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: isButterfly ? 0x222222 : 0x2b9bd1, roughness: 0.5 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, isButterfly ? 0.6 : 1.4, 5), bodyMat); body.rotation.x = Math.PI / 2; g.add(body);
+      const wingColor = isButterfly ? [0xff8fb1, 0xffd24a, 0x9b6dff][i % 3] : 0xbfe8ff;
+      const wingMat = new THREE.MeshStandardMaterial({ color: wingColor, transparent: true, opacity: 0.8, side: THREE.DoubleSide, roughness: 0.4 });
+      const wsize = isButterfly ? 0.8 : 0.9;
+      const wL = new THREE.Mesh(new THREE.CircleGeometry(wsize, 8), wingMat); const wR = new THREE.Mesh(new THREE.CircleGeometry(wsize, 8), wingMat);
+      wL.position.x = -0.3; wR.position.x = 0.3; g.add(wL); g.add(wR);
+      g.userData = { wL, wR, isButterfly, a: Math.random() * Math.PI * 2, r: rand(8, LAKE_R - 5),
+        speed: rand(0.2, 0.5) * (Math.random() > 0.5 ? 1 : -1), h: rand(3, 8), phase: Math.random() * Math.PI * 2 };
+      critters.push(g); scene.add(g);
+    }
+  }
+
+  // ---------- Ducks ----------
+  function buildDuckMesh(scale, bodyColor) {
+    // classic glossy bath rubber-duck silhouette
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshPhysicalMaterial({ color: bodyColor, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.25 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: 0xff9c12, roughness: 0.4 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0e0e0e, roughness: 0.2 });
+
+    // chunky low body, broad and rounded
+    const body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 22, 18), bodyMat);
+    body.scale.set(1.2, 0.95, 1.5); body.position.y = 0.95; body.castShadow = true; g.add(body);
+    // breast bulge at the front (the rubber-duck chest)
+    const breast = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14), bodyMat);
+    breast.scale.set(1.05, 1.15, 1.0); breast.position.set(0, 1.05, 1.05); breast.castShadow = true; g.add(breast);
+    // short upturned pointy tail
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.0, 12), bodyMat);
+    tail.position.set(0, 1.55, -1.55); tail.rotation.x = -0.6; tail.castShadow = true; g.add(tail);
+    // big round head set high and forward
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1.02, 22, 18), bodyMat);
+    head.position.set(0, 2.3, 1.0); head.castShadow = true; g.add(head);
+    // wide flat upturned bill (two rounded slabs)
+    const billTop = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 12), beakMat);
+    billTop.scale.set(1.2, 0.3, 1.15); billTop.position.set(0, 2.22, 2.0); g.add(billTop);
+    const billTip = new THREE.Mesh(new THREE.SphereGeometry(0.46, 16, 12), beakMat);
+    billTip.scale.set(1.05, 0.28, 0.7); billTip.position.set(0, 2.3, 2.5); g.add(billTip);
+    // round eyes with highlight
+    [-0.42, 0.42].forEach(x => {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), eyeMat); e.position.set(x, 2.5, 1.72); g.add(e);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      hl.position.set(x + 0.05, 2.57, 1.86); g.add(hl);
+    });
+    // little wing bumps
+    [-1, 1].forEach(s => {
+      const w = new THREE.Mesh(new THREE.SphereGeometry(0.55, 12, 10), bodyMat);
+      w.scale.set(0.28, 0.6, 0.95); w.position.set(s * 1.32, 1.0, 0.05); w.castShadow = true; g.add(w);
+    });
+    g.scale.setScalar(scale); return g;
+  }
+
+  function buildDucks() {
+    mother = buildDuckMesh(1.7, 0xffd000); mother.position.set(0, 0, 0); scene.add(mother);
+    const bow = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), new THREE.MeshStandardMaterial({ color: 0xff3b78, roughness: 0.4 }));
+    bow.scale.set(1.8, 0.85, 0.85); bow.position.set(0, 3.25, 0.85); mother.add(bow);
+
+    for (let i = 0; i < MAX_DUCKLINGS; i++) {
+      const d = buildDuckMesh(0.8, 0xffe23a);
+      d.userData = { collected: false, wanderA: 0, wanderT: 0, bob: Math.random() * Math.PI * 2, index: -1, flee: 0, active: false };
+      d.visible = false; ducklings.push(d); scene.add(d);
+    }
+  }
+
+  // ============================================================
+  //  INPUT
+  // ============================================================
+  function setupInput() {
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.key.toLowerCase() === 'm') toggleMute();
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) e.preventDefault();
+    });
+    window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+    window.addEventListener('mousemove', e => { if (state !== 'playing') return; mouseYaw = -((e.clientX / window.innerWidth) * 2 - 1) * 0.9; });
+  }
+  function toggleMute() {
+    const m = Audio.toggle();
+    document.getElementById('hint').textContent = m ? 'Ton aus 🔇 (M = an)' : 'WASD / Pfeiltasten zum Schwimmen · Sammle alle Küken ein · M = Ton an/aus';
+  }
+
+  // ============================================================
+  //  SETUP UI
+  // ============================================================
+  function renderPlayerList() {
+    const list = document.getElementById('playerList');
+    list.innerHTML = '';
+    players.forEach((p, i) => {
+      const row = document.createElement('div'); row.className = 'playerRow';
+      const num = document.createElement('div'); num.className = 'num'; num.textContent = (i + 1); row.appendChild(num);
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = p.name; inp.maxLength = 16;
+      inp.placeholder = 'Spieler ' + (i + 1);
+      inp.addEventListener('input', () => { players[i].name = inp.value; });
+      row.appendChild(inp);
+      if (players.length > 1) {
+        const rm = document.createElement('button'); rm.className = 'rm'; rm.textContent = '✕';
+        rm.title = 'Entfernen';
+        rm.addEventListener('click', () => { players.splice(i, 1); renderPlayerList(); });
+        row.appendChild(rm);
+      }
+      list.appendChild(row);
+    });
+  }
+
+  function setupSegments() {
+    function bind(id, cb) {
+      const seg = document.getElementById(id);
+      seg.querySelectorAll('.opt').forEach(opt => {
+        opt.addEventListener('click', () => {
+          seg.querySelectorAll('.opt').forEach(o => o.classList.remove('sel'));
+          opt.classList.add('sel'); cb(opt.getAttribute('data-v'));
+        });
+      });
+    }
+    bind('segSpeed', v => settings.duckSpeed = parseFloat(v));
+    bind('segTime', v => settings.duration = parseInt(v));
+    bind('segHunter', v => settings.hunter = v);
+    bind('segLure', v => settings.lure = v);
+  }
+
+  function initSetupUI() {
+    players = [{ name: 'Spieler 1', score: 0 }];
+    renderPlayerList();
+    setupSegments();
+    document.getElementById('addPlayer').addEventListener('click', () => {
+      players.push({ name: 'Spieler ' + (players.length + 1), score: 0 });
+      renderPlayerList();
+    });
+    document.getElementById('startBtn').addEventListener('click', startMatch);
+    document.getElementById('readyBtn').addEventListener('click', beginRound);
+    document.getElementById('roundNextBtn').addEventListener('click', afterRound);
+    document.getElementById('replayBtn').addEventListener('click', () => { startMatch(); });
+    document.getElementById('newGameBtn').addEventListener('click', backToSetup);
+  }
+
+  // ============================================================
+  //  MATCH FLOW (hotseat)
+  // ============================================================
+  function difficultyLabel() {
+    const sp = { 0.55: 'Gemütlich', 1.0: 'Normal', 1.7: 'Flink', 2.4: 'Wild' }[settings.duckSpeed] || 'Normal';
+    const hu = { off: 'Jäger harmlos', scare: 'Jäger erschrecken', steal: 'Jäger klauen!' }[settings.hunter];
+    const lu = settings.lure === 'on' ? 'Fütterer locken' : 'Fütterer harmlos';
+    const min = Math.round(settings.duration / 60);
+    return `${min} Min · Tempo: ${sp} · ${hu} · ${lu}`;
+  }
+
+  function startMatch() {
+    Audio.init();
+    players.forEach(p => { if (!p.name.trim()) p.name = 'Spieler'; p.score = 0; });
+    currentPlayer = 0;
+    // ducklings scale with duration (~11/min, min 12)
+    activeDucklings = Math.min(MAX_DUCKLINGS, Math.max(12, Math.round(settings.duration / 60 * 11) + 4));
+    document.getElementById('setupScreen').classList.add('hidden');
+    document.getElementById('endScreen').classList.add('hidden');
+    showReady();
+  }
+
+  function showReady() {
+    state = 'ready';
+    document.getElementById('roundScreen').classList.add('hidden');
+    const rs = document.getElementById('readyScreen');
+    document.getElementById('readyName').textContent = players[currentPlayer].name;
+    document.getElementById('readyProgress').textContent =
+      players.length > 1 ? `Spieler ${currentPlayer + 1} von ${players.length} · ist an der Reihe` : 'ist an der Reihe';
+    document.getElementById('readySummary').textContent = difficultyLabel();
+    rs.classList.remove('hidden');
+  }
+
+  function beginRound() {
+    Audio.init();
+    document.getElementById('readyScreen').classList.add('hidden');
+    // reset world for this player's round
+    score = 0; timeLeft = settings.duration; donaldShown = false; dayTime = 0; stealCooldown = 0;
+    collectedOrder = []; trail = [];
+    mother.position.set(0, 0, 0); mother.rotation.set(0, 0, 0); yaw = 0; mouseYaw = 0;
+    ducklings.forEach((d, i) => {
+      if (i < activeDucklings) {
+        d.userData.collected = false; d.userData.index = -1; d.userData.flee = 0; d.userData.active = true;
+        d.userData.wanderA = Math.random() * Math.PI * 2; d.userData.wanderT = rand(0.5, 2.5);
+        let a, r; do { a = Math.random() * Math.PI * 2; r = Math.sqrt(Math.random()) * (LAKE_R - 6); } while (r < 12);
+        d.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); d.scale.setScalar(0.75); d.visible = true;
+      } else { d.userData.active = false; d.visible = false; }
+    });
+    // reset hunters
+    hunters.forEach(h => { h.position.copy(h.userData.base); h.userData.state = 'idle'; h.userData.t = rand(1, 4); h.userData.failed = false; h.children[0].rotation.x = 0; h.userData.net.rotation.x = 0; });
+    document.getElementById('playerTag').textContent = players.length > 1 ? '· ' + players[currentPlayer].name : '';
+    updateHUD();
+    state = 'playing';
+  }
+
+  function endRound() {
+    state = 'round';
+    players[currentPlayer].score = score;
+    Audio.fanfare();
+    document.getElementById('roundName').textContent = players[currentPlayer].name;
+    document.getElementById('finalScore').textContent = score + ' 🐤';
+    const p = score / activeDucklings;
+    let rank, txt;
+    if (p >= 1) { rank = '🌟 PERFEKTE MAMA!'; txt = 'Alle Küken sicher beisammen!'; }
+    else if (p >= 0.7) { rank = '🏆 Super Entenmama!'; txt = 'Fast alle wieder vereint – toller Entenmarsch!'; }
+    else if (p >= 0.4) { rank = '🐤 Gute Sammlerin'; txt = 'Ein hübsches Grüppchen folgt dir nach Hause.'; }
+    else { rank = '🐣 Ein guter Anfang'; txt = 'Ein paar Küken sind gerettet – nächstes Mal mehr!'; }
+    document.getElementById('rank').textContent = rank;
+    document.getElementById('rankText').textContent = txt;
+    const btn = document.getElementById('roundNextBtn');
+    btn.textContent = (currentPlayer < players.length - 1) ? 'Nächster Spieler ▶' : 'Bestenliste 🏆';
+    document.getElementById('roundScreen').classList.remove('hidden');
+  }
+
+  function afterRound() {
+    if (currentPlayer < players.length - 1) { currentPlayer++; showReady(); }
+    else showLeaderboard();
+  }
+
+  function showLeaderboard() {
+    state = 'end';
+    document.getElementById('roundScreen').classList.add('hidden');
+    const sorted = players.map((p, i) => ({ ...p, i })).sort((a, b) => b.score - a.score);
+    const top = sorted[0].score;
+    const list = document.getElementById('lbList'); list.innerHTML = '';
+    const medals = ['🥇', '🥈', '🥉'];
+    sorted.forEach((p, idx) => {
+      const row = document.createElement('div');
+      row.className = 'lbRow' + (p.score === top && top > 0 ? ' win' : '');
+      const pos = document.createElement('div'); pos.className = 'pos'; pos.textContent = medals[idx] || (idx + 1) + '.';
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = p.name;
+      const sc = document.createElement('div'); sc.className = 'sc'; sc.textContent = p.score + ' 🐤';
+      row.appendChild(pos); row.appendChild(nm); row.appendChild(sc); list.appendChild(row);
+    });
+    document.getElementById('lbTitle').textContent = players.length > 1 ? 'Bestenliste' : 'Ergebnis';
+    if (players.length > 1) {
+      const winners = sorted.filter(p => p.score === top && top > 0);
+      document.getElementById('lbSub').textContent = top === 0 ? 'Diesmal kein Küken erwischt – Revanche?'
+        : (winners.length > 1 ? 'Gleichstand an der Spitze! 🎉' : '🎉 ' + sorted[0].name + ' gewinnt mit ' + top + ' Küken!');
+    } else {
+      document.getElementById('lbSub').textContent = difficultyLabel();
+    }
+    document.getElementById('endScreen').classList.remove('hidden');
+  }
+
+  function backToSetup() {
+    state = 'setup';
+    document.getElementById('endScreen').classList.add('hidden');
+    document.getElementById('setupScreen').classList.remove('hidden');
+  }
+
+  function updateHUD() {
+    document.getElementById('scoreNum').textContent = score + ' / ' + activeDucklings;
+    const m = Math.floor(timeLeft / 60), s = Math.floor(timeLeft % 60);
+    document.getElementById('timeNum').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+    document.getElementById('timer').classList.toggle('low', timeLeft <= 20);
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+
+  // ============================================================
+  //  LOOP
+  // ============================================================
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05); const time = clock.elapsedTime;
+    updateWater(time); updateEnvironment(dt, time);
+    if (state === 'playing') {
+      updateMother(dt); updateDucklings(dt, time); updateHumans(dt, time); updateHunters(dt, time); updateDonald(dt); updateBathtub(dt);
+      timeLeft -= dt;
+      if (timeLeft <= 0) { timeLeft = 0; updateHUD(); endRound(); } else updateHUD();
+    } else {
+      mother.position.y = Math.sin(time * 2) * 0.1;
+    }
+    updateCamera(dt); renderer.render(scene, camera);
+  }
+
+  function updateWater(time) {
+    const arr = waterGeo.attributes.position.array;
+    for (let i = 0; i < arr.length; i += 3) {
+      const x = waterBase[i], z = waterBase[i + 2];
+      arr[i + 1] = Math.sin(x * 0.18 + time * 1.4) * 0.35 + Math.cos(z * 0.22 + time * 1.1) * 0.3 + Math.sin((x + z) * 0.1 + time * 0.7) * 0.2;
+    }
+    waterGeo.attributes.position.needsUpdate = true; waterGeo.computeVertexNormals();
+    if (sparkles) sparkles.material.opacity = (0.3 + 0.3 * Math.sin(time * 3)) * (0.3 + dayTime * 0.5);
+  }
+
+  function updateEnvironment(dt, time) {
+    if (state === 'playing') dayTime = Math.min(1, dayTime + dt / Math.max(60, settings.duration));
+    const dayTop = new THREE.Color(0x0a86ff), setTop = new THREE.Color(0xff7a3a);
+    const dayBot = new THREE.Color(0xcdefff), setBot = new THREE.Color(0xffce90);
+    if (skyMat) { skyMat.uniforms.top.value.copy(dayTop).lerp(setTop, dayTime * 0.85); skyMat.uniforms.bottom.value.copy(dayBot).lerp(setBot, dayTime * 0.9); }
+    scene.fog.color.copy(new THREE.Color(0xbfeaff)).lerp(new THREE.Color(0xffd9b0), dayTime * 0.8);
+    scene.background.copy(new THREE.Color(0x37b2f7)).lerp(new THREE.Color(0xffc89a), dayTime * 0.7);
+    sun.color.copy(new THREE.Color(0xfff2d6)).lerp(new THREE.Color(0xff9b54), dayTime);
+    sun.position.x = Math.cos(0.4 + dayTime * 0.9) * 90; sun.position.y = 90 - dayTime * 45; hemi.intensity = 0.75 - dayTime * 0.2;
+    clouds.forEach(c => { c.position.x += c.userData.drift * dt * 0.6; if (c.position.x > 200) c.position.x = -200; });
+    if (reeds) reeds.children.forEach(c => { c.rotation.z = Math.sin(time * 1.5 + c.userData.phase) * 0.08; });
+    lilies.forEach(l => { l.position.y = 0.18 + Math.sin(time * 1.2 + l.userData.phase) * 0.12; });
+    updateFountain(dt); updateCritters(dt, time); updateRainbow(dt, time); updateBread(dt);
+  }
+
+  function updateFountain(dt) {
+    const pos = fountain.geometry.attributes.position.array;
+    for (let i = 0; i < fountainData.length; i++) {
+      const p = fountainData[i]; p.life -= dt;
+      if (p.life <= 0 || p.y < -0.2) { resetFountainParticle(fountainData, i); continue; }
+      p.vy -= 14 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      pos[i*3] = p.x; pos[i*3+1] = p.y; pos[i*3+2] = p.z;
+    }
+    fountain.geometry.attributes.position.needsUpdate = true;
+  }
+
+  function updateCritters(dt, time) {
+    critters.forEach(c => {
+      const u = c.userData; u.a += u.speed * dt;
+      const wob = Math.sin(time * 0.7 + u.phase) * 4;
+      c.position.set(Math.cos(u.a) * (u.r + wob), u.h + Math.sin(time * 2 + u.phase) * 0.8, Math.sin(u.a) * (u.r + wob));
+      c.rotation.y = -u.a + Math.PI / 2;
+      const flap = Math.sin(time * (u.isButterfly ? 9 : 26) + u.phase) * (u.isButterfly ? 1.1 : 0.7);
+      u.wL.rotation.y = flap; u.wR.rotation.y = -flap;
+    });
+  }
+
+  let rainbowTimer = 18, rainbowOn = false, rainbowAlpha = 0;
+  function updateRainbow(dt, time) {
+    if (!rainbow) {
+      rainbow = new THREE.Group();
+      [0xff4d4d, 0xff944d, 0xffe24d, 0x4dff77, 0x4db8ff, 0x9b4dff].forEach((col, i) => {
+        const tor = new THREE.Mesh(new THREE.TorusGeometry(46 - i * 1.6, 0.8, 8, 60, Math.PI), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
+        rainbow.add(tor);
+      });
+      rainbow.position.set(-20, 0, -40); rainbow.rotation.y = 0.5; scene.add(rainbow);
+    }
+    rainbowTimer -= dt;
+    if (rainbowTimer <= 0) { rainbowOn = !rainbowOn; rainbowTimer = rainbowOn ? 12 : rand(20, 30); if (rainbowOn && state === 'playing') showToast('🌈 Ein Regenbogen!'); }
+    rainbowAlpha += ((rainbowOn ? 0.55 : 0) - rainbowAlpha) * dt * 0.8;
+    rainbow.children.forEach(c => { c.material.opacity = rainbowAlpha; }); rainbow.visible = rainbowAlpha > 0.01;
+  }
+
+  function updateBread(dt) {
+    for (let i = 0; i < breadData.length; i++) {
+      const b = breadData[i]; if (!b.active) continue;
+      b.life -= dt; b.vy -= 12 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      if (b.y <= 0.2) { b.y = 0.2; b.vx *= 0.9; b.vz *= 0.9; b.vy = 0; }   // float on water until life ends
+      if (b.life <= 0) { b.active = false; breadPos[i*3+1] = -999; continue; }
+      breadPos[i*3] = b.x; breadPos[i*3+1] = Math.max(0.2, b.y); breadPos[i*3+2] = b.z;
+    }
+    bread.geometry.attributes.position.needsUpdate = true;
+  }
+
+  function updateMother(dt) {
+    let mx = 0, mz = 0;
+    if (keys['w'] || keys['arrowup']) mz -= 1;
+    if (keys['s'] || keys['arrowdown']) mz += 1;
+    if (keys['a'] || keys['arrowleft']) mx -= 1;
+    if (keys['d'] || keys['arrowright']) mx += 1;
+    const speed = 17; const len = Math.hypot(mx, mz);
+    if (len > 0) {
+      mx /= len; mz /= len;
+      mother.position.x += mx * speed * dt; mother.position.z += mz * speed * dt;
+      yaw = Math.atan2(mx, mz); mother.rotation.z = Math.sin(clock.elapsedTime * 8) * 0.05;
+    } else mother.rotation.z *= 0.9;
+    const r = Math.hypot(mother.position.x, mother.position.z);
+    if (r > LAKE_R - 3) { const f = (LAKE_R - 3) / r; mother.position.x *= f; mother.position.z *= f; }
+    let dy = yaw - mother.rotation.y; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+    mother.rotation.y += dy * Math.min(1, dt * 10);
+    mother.position.y = Math.sin(clock.elapsedTime * 3) * 0.12;
+    trail.unshift(new THREE.Vector3(mother.position.x, 0, mother.position.z));
+    if (trail.length > 2500) trail.pop();
+  }
+
+  function updateDucklings(dt, time) {
+    stealCooldown -= dt;
+    const breads = settings.lure === 'on' ? activeBreadOnWater() : null;
+
+    for (const d of ducklings) {
+      if (!d.userData.active || d.userData.collected) continue;
+      const u = d.userData;
+      const baseSpeed = 2.5 * settings.duckSpeed;
+
+      // wandering
+      u.wanderT -= dt;
+      if (u.wanderT <= 0) { u.wanderA = Math.random() * Math.PI * 2; u.wanderT = rand(1, 3) / settings.duckSpeed; }
+      let vx = Math.sin(u.wanderA) * baseSpeed, vz = Math.cos(u.wanderA) * baseSpeed;
+
+      // feeder lure: drift toward nearest floating breadcrumb
+      if (breads && breads.length) {
+        let best = null, bd = 1e9;
+        for (const b of breads) { const ddx = b.x - d.position.x, ddz = b.z - d.position.z; const dist = ddx * ddx + ddz * ddz; if (dist < bd) { bd = dist; best = b; } }
+        if (best && bd < 900) { const ddx = best.x - d.position.x, ddz = best.z - d.position.z; const m = Math.hypot(ddx, ddz) || 1; vx += (ddx / m) * baseSpeed * 1.4; vz += (ddz / m) * baseSpeed * 1.4; }
+      }
+
+      // evade the approaching mother — makes herding a real challenge (scales with chosen tempo)
+      const mdx = d.position.x - mother.position.x, mdz = d.position.z - mother.position.z;
+      const mdist = Math.hypot(mdx, mdz);
+      if (mdist < 15 && mdist > 0.01) {
+        const panic = 1 - mdist / 15;
+        const ev = (4 + 6 * panic) * settings.duckSpeed;
+        vx += (mdx / mdist) * ev; vz += (mdz / mdist) * ev;
+      }
+      // flee from hunters (scare/steal)
+      if (u.flee > 0) { u.flee -= dt; vx += Math.cos(u.fleeDir) * baseSpeed * 3; vz += Math.sin(u.fleeDir) * baseSpeed * 3; }
+
+      d.position.x += vx * dt; d.position.z += vz * dt;
+      const rr = Math.hypot(d.position.x, d.position.z);
+      if (rr > LAKE_R - 5) { u.wanderA += Math.PI; const f = (LAKE_R - 5) / rr; d.position.x *= f; d.position.z *= f; }
+      d.position.y = Math.sin(time * 3 + u.bob) * 0.1;
+      d.rotation.y = Math.atan2(vx, vz);
+
+      // collection
+      const dx = d.position.x - mother.position.x, dz = d.position.z - mother.position.z;
+      if (dx * dx + dz * dz < 9) {
+        u.collected = true; u.index = collectedOrder.length; collectedOrder.push(d); score++;
+        Audio.quack(); Audio.chime();
+        const msgs = ['🐤 Küken gefunden!', '🐤 Da ist ja eins!', '🥰 Wiedervereint!', '🐤 Noch eins dabei!', 'Piep piep! 🐤'];
+        showToast(msgs[Math.floor(Math.random() * msgs.length)]); updateHUD();
+        if (score === activeDucklings) { showToast('🌟 ALLE Küken beisammen! 🌟'); setTimeout(() => { if (state === 'playing') endRound(); }, 1200); }
+      }
+    }
+
+    // chain follow
+    const spacing = 9;
+    collectedOrder.forEach((d, i) => {
+      const ti = Math.min(trail.length - 1, (i + 1) * spacing); const target = trail[ti];
+      if (target) {
+        d.position.x += (target.x - d.position.x) * Math.min(1, dt * 6);
+        d.position.z += (target.z - d.position.z) * Math.min(1, dt * 6);
+        d.position.y = Math.sin(time * 4 + i) * 0.12;
+        const ang = Math.atan2(target.x - d.position.x, target.z - d.position.z);
+        if (!isNaN(ang)) d.rotation.y = ang;
+      }
+    });
+  }
+
+  function scareDucklings(cx, cz, radius) {
+    for (const d of ducklings) {
+      if (!d.userData.active || d.userData.collected) continue;
+      const dx = d.position.x - cx, dz = d.position.z - cz;
+      if (dx * dx + dz * dz < radius * radius) { d.userData.flee = 1.0; d.userData.fleeDir = Math.atan2(dz, dx); }
+    }
+  }
+
+  function stealFromChain(cx, cz) {
+    // knock the LAST collected duckling out of the line (it escapes back into the lake)
+    if (collectedOrder.length === 0 || stealCooldown > 0) return;
+    const last = collectedOrder[collectedOrder.length - 1];
+    const dx = last.position.x - cx, dz = last.position.z - cz;
+    if (dx * dx + dz * dz < 100) {
+      collectedOrder.pop(); last.userData.collected = false; last.userData.index = -1;
+      last.userData.flee = 1.2; last.userData.fleeDir = Math.atan2(dz, dx); last.userData.wanderA = Math.atan2(dz, dx);
+      score = Math.max(0, score - 1); stealCooldown = 6; updateHUD();
+      Audio.sad(); showToast('😱 Ein Küken ist getürmt!');
+    }
+  }
+
+  function updateHumans(dt, time) {
+    humans.forEach(h => {
+      h.userData.throwT -= dt; const arm = h.userData.armR;
+      if (h.userData.throwT <= 0) { h.userData.throwT = rand(2.5, 5); h.userData.throwing = 0.4; spawnBread(h.position); }
+      if (h.userData.throwing > 0) { h.userData.throwing -= dt; if (arm) arm.rotation.z = -0.4 - Math.sin((0.4 - h.userData.throwing) * 8) * 0.8; }
+      else if (arm) arm.rotation.z += (-0.4 - arm.rotation.z) * dt * 5;
+    });
+  }
+
+  function updateHunters(dt, time) {
+    hunters.forEach(h => {
+      const u = h.userData; u.t -= dt;
+      if (u.state === 'idle') {
+        h.children[0].position.y = Math.sin(time * 2 + u.phase) * 0.1;
+        if (u.t <= 0) {
+          u.state = 'lunge'; u.t = 0.7;
+          if (state === 'playing' && Math.random() < 0.5) {
+            const shouts = ['🥢 „Eine Ente für die Pekingente!"', '🥢 „Komm her, kleine Ente!"', '🥢 „Ab in den Wok!"'];
+            showToast(shouts[Math.floor(Math.random() * shouts.length)]);
+          }
+        }
+      } else if (u.state === 'lunge') {
+        const dir = new THREE.Vector3(-u.base.x, 0, -u.base.z).normalize();
+        h.position.addScaledVector(dir, 14 * dt);
+        u.net.rotation.x = Math.min(1.2, u.net.rotation.x + dt * 3);
+        // danger effects happen at the reach of the lunge
+        if (settings.hunter === 'scare') scareDucklings(h.position.x, h.position.z, 16);
+        if (settings.hunter === 'steal') { scareDucklings(h.position.x, h.position.z, 14); stealFromChain(h.position.x, h.position.z); }
+        if (u.t <= 0) { u.state = 'fail'; u.t = 1.6; }
+      } else if (u.state === 'fail') {
+        if (!u.failed) {
+          u.failed = true; Audio.splash();
+          const fails = ['Aiyaa! 💦', 'Verfehlt! 🥢', 'Keine Pekingente! 😅', 'Plitsch-platsch! 💦', 'So nicht! 🦆'];
+          if (state === 'playing') showToast(fails[Math.floor(Math.random() * fails.length)]);
+        }
+        h.children[0].rotation.x = Math.min(1.3, h.children[0].rotation.x + dt * 4);
+        h.position.y = Math.max(-0.5, h.position.y - dt * 1.5);
+        if (u.t <= 0) { u.state = 'recover'; u.t = 1.4; }
+      } else if (u.state === 'recover') {
+        h.children[0].rotation.x += (0 - h.children[0].rotation.x) * dt * 4;
+        h.position.lerp(new THREE.Vector3(u.base.x, 1.5, u.base.z), dt * 2);
+        u.net.rotation.x += (0 - u.net.rotation.x) * dt * 3;
+        if (u.t <= 0) { u.state = 'idle'; u.t = rand(3, 6); u.failed = false; h.position.copy(u.base); h.children[0].rotation.x = 0; }
+      }
+    });
+  }
+
+  let bathShown = false, bathLineIdx = 0;
+  const bathLines = ['🛁 „Die Ente bleibt draußen!"', '🛁 „Was die Ente da tut? Sie schwimmt."', '🛁 Dr. Klöbner & Müller-Lüdenscheid', '🛁 „Ich habe die Ente nicht reingelassen."'];
+  function updateBathtub(dt) {
+    if (!bathtub) return;
+    if (bathDuck) { bathDuck.position.y = 3.05 + Math.sin(clock.elapsedTime * 3) * 0.08; bathDuck.rotation.y = Math.sin(clock.elapsedTime * 1.5) * 0.4; }
+    const dx = mother.position.x - bathtub.position.x, dz = mother.position.z - bathtub.position.z;
+    const near = (dx * dx + dz * dz) < 380;
+    if (near && !bathShown) { bathShown = true; showToast(bathLines[bathLineIdx % bathLines.length]); bathLineIdx++; Audio.quack(); }
+    if (!near) bathShown = false;
+  }
+
+  function updateDonald(dt) {
+    if (!donald) return;
+    const dx = mother.position.x - stump.position.x, dz = mother.position.z - stump.position.z;
+    const near = (dx * dx + dz * dz) < 220;
+    donald.userData.pop += ((near ? 1 : 0) - donald.userData.pop) * Math.min(1, dt * 3);
+    donald.position.y = -4.5 + donald.userData.pop * 6.5;
+    donald.rotation.y = Math.sin(clock.elapsedTime * 2) * 0.3;
+    if (near && !donaldShown) { donaldShown = true; Audio.quack(); showToast('🎩 Donald sagt Hallo! 🦆'); }
+    if (!near) donaldShown = false;
+  }
+
+  function updateCamera(dt) {
+    const targetX = mother.position.x, targetZ = mother.position.z;
+    const desired = new THREE.Vector3(targetX + Math.sin(mouseYaw) * 6, 62, targetZ + 40 + Math.cos(mouseYaw) * 4);
+    camera.position.lerp(desired, Math.min(1, dt * 3));
+    camera.lookAt(targetX, 0, targetZ - 6);
+    sun.target.position.set(targetX, 0, targetZ);
+  }
+
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  // ============================================================
+  //  BOOT
+  // ============================================================
+  function init() {
+    try {
+      buildWorld(); setupInput(); initSetupUI();
+      document.getElementById('loadMsg').textContent = 'Bereit! 🦆';
+      animate();
+    } catch (e) {
+      document.getElementById('loadMsg').textContent = 'Fehler beim Laden: ' + e.message; console.error(e);
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
